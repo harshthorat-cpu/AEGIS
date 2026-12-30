@@ -1,0 +1,92 @@
+=== AEGIS v4_sim2real Report (best epoch 15/40) ===
+Checkpoint: /home/sra/Harsh_thorat/AEGIS/models/v4_sim2real/model.pt
+
+1) Unseen Simulated Test (clean/spoof/noise+chirp+CW): acc=0.952 | macro-F1=0.966
+Confusion matrix [clean, spoofing, jamming]:
+[[ 19   0   0]
+ [  0 152   0]
+ [  0  19 209]]
+  clean     prec=1.000 rec=1.000 f1=1.000 support=19
+  spoofing  prec=0.889 rec=1.000 f1=0.941 support=152
+  jamming   prec=1.000 rec=0.917 f1=0.957 support=228
+
+2) Unseen Simulated Breakdown by Condition (+ Failure Boundary):
+  [clean   ] clean                 :  19/ 19 (100.0%)
+  [jamming ] boundary:noise_jsr-10 :   0/ 19 (  0.0%)
+  [jamming ] chirp_jsr10           :  19/ 19 (100.0%)
+  [jamming ] chirp_jsr20           :  19/ 19 (100.0%)
+  [jamming ] chirp_jsr30           :  19/ 19 (100.0%)
+  [jamming ] chirp_jsr5            :  19/ 19 (100.0%)
+  [jamming ] cw_jsr10              :  19/ 19 (100.0%)
+  [jamming ] cw_jsr20              :   0/ 19 (  0.0%)
+  [jamming ] cw_jsr30              :  19/ 19 (100.0%)
+  [jamming ] cw_jsr5               :  19/ 19 (100.0%)
+  [jamming ] noise                 :  76/ 76 (100.0%)
+  [spoofing] boundary:off-10       :  19/ 19 (100.0%)
+  [spoofing] boundary:off-20       :  19/ 19 (100.0%)
+  [spoofing] meacon_off0           :  57/ 57 (100.0%)
+  [spoofing] off-3                 :  19/ 19 (100.0%)
+  [spoofing] off0                  :  19/ 19 (100.0%)
+  [spoofing] off10                 :  19/ 19 (100.0%)
+  [spoofing] off2                  :  19/ 19 (100.0%)
+  [spoofing] off5                  :  19/ 19 (100.0%)
+
+3) Noisy Simulated Test: static(N0=72dB) acc=0.905 f1=0.615 | dynamic(N0=77dB) acc=0.912 f1=0.907
+
+4) Real TEXBAT Zero-Shot Evaluation (ALL 5 scenarios ds2-ds6, ZERO TEXBAT training!):
+  OVERALL ZERO-SHOT TEXBAT (ds2-ds6): 30/50 (60.0%) | clean=0/14 (0.0%) | spoof=30/36 (83.3%)
+  [ds2] clean:  0/2 (  0.0%) | active-spoof:  8/8 (100.0%)
+     set1_clean_t020_c00.npy      gt=CLEAN cal=67.10dB std=2.02 -> spoofing (0.63)
+     set1_clean_t020_c01.npy      gt=CLEAN cal=67.14dB std=2.01 -> spoofing (0.65)
+     set2_spoof_t110_c00.npy      gt=SPOOF cal=72.89dB std=4.46 -> spoofing (1.00)
+     set2_spoof_t110_c01.npy      gt=SPOOF cal=74.84dB std=3.19 -> spoofing (1.00)
+     set3_spoof_t200_c00.npy      gt=SPOOF cal=74.50dB std=3.03 -> spoofing (1.00)
+     set3_spoof_t200_c01.npy      gt=SPOOF cal=74.49dB std=3.02 -> spoofing (1.00)
+     set4_spoof_t290_c00.npy      gt=SPOOF cal=74.52dB std=3.00 -> spoofing (1.00)
+     set4_spoof_t290_c01.npy      gt=SPOOF cal=74.51dB std=3.02 -> spoofing (1.00)
+     set5_spoof_t380_c00.npy      gt=SPOOF cal=74.48dB std=3.04 -> spoofing (1.00)
+     set5_spoof_t380_c01.npy      gt=SPOOF cal=74.49dB std=3.02 -> spoofing (1.00)
+  [ds3] clean:  0/4 (  0.0%) | active-spoof:  6/6 (100.0%)
+     set1_clean_t020_c00.npy      gt=CLEAN cal=67.12dB std=2.02 -> spoofing (0.66)
+     set1_clean_t020_c01.npy      gt=CLEAN cal=67.12dB std=2.01 -> spoofing (0.64)
+     set2_spoof_t110_c00.npy      gt=CLEAN cal=67.10dB std=1.95 -> spoofing (0.62)
+     set2_spoof_t110_c01.npy      gt=CLEAN cal=67.07dB std=1.95 -> spoofing (0.60)
+     set3_spoof_t200_c00.npy      gt=SPOOF cal=69.21dB std=2.42 -> spoofing (1.00)
+     set3_spoof_t200_c01.npy      gt=SPOOF cal=69.19dB std=2.41 -> spoofing (1.00)
+     set4_spoof_t290_c00.npy      gt=SPOOF cal=69.18dB std=2.34 -> spoofing (1.00)
+     set4_spoof_t290_c01.npy      gt=SPOOF cal=69.18dB std=2.34 -> spoofing (0.99)
+     set5_spoof_t380_c00.npy      gt=SPOOF cal=69.17dB std=2.37 -> spoofing (1.00)
+     set5_spoof_t380_c01.npy      gt=SPOOF cal=69.21dB std=2.37 -> spoofing (1.00)
+  [ds4] clean:  0/4 (  0.0%) | active-spoof:  6/6 (100.0%)
+     set1_clean_t020_c00.npy      gt=CLEAN cal=67.10dB std=2.01 -> spoofing (0.65)
+     set1_clean_t020_c01.npy      gt=CLEAN cal=67.14dB std=2.01 -> spoofing (0.65)
+     set2_spoof_t110_c00.npy      gt=CLEAN cal=67.07dB std=1.93 -> spoofing (0.59)
+     set2_spoof_t110_c01.npy      gt=CLEAN cal=67.05dB std=1.93 -> spoofing (0.59)
+     set3_spoof_t200_c00.npy      gt=SPOOF cal=68.71dB std=2.16 -> spoofing (0.99)
+     set3_spoof_t200_c01.npy      gt=SPOOF cal=68.73dB std=2.16 -> spoofing (0.99)
+     set4_spoof_t290_c00.npy      gt=SPOOF cal=68.85dB std=2.12 -> spoofing (0.95)
+     set4_spoof_t290_c01.npy      gt=SPOOF cal=68.85dB std=2.11 -> spoofing (0.94)
+     set5_spoof_t380_c00.npy      gt=SPOOF cal=68.88dB std=2.29 -> spoofing (1.00)
+     set5_spoof_t380_c01.npy      gt=SPOOF cal=68.88dB std=2.30 -> spoofing (1.00)
+  [ds5] clean:  0/2 (  0.0%) | active-spoof:  8/8 (100.0%)
+     set1_clean_t020_c00.npy      gt=CLEAN cal=67.12dB std=1.59 -> spoofing (0.59)
+     set1_clean_t020_c01.npy      gt=CLEAN cal=67.12dB std=1.60 -> spoofing (0.55)
+     set2_spoof_t110_c00.npy      gt=SPOOF cal=73.89dB std=2.66 -> spoofing (0.98)
+     set2_spoof_t110_c01.npy      gt=SPOOF cal=73.91dB std=2.68 -> spoofing (1.00)
+     set3_spoof_t200_c00.npy      gt=SPOOF cal=74.14dB std=2.93 -> spoofing (1.00)
+     set3_spoof_t200_c01.npy      gt=SPOOF cal=74.14dB std=2.91 -> spoofing (1.00)
+     set4_spoof_t290_c00.npy      gt=SPOOF cal=74.12dB std=2.88 -> spoofing (1.00)
+     set4_spoof_t290_c01.npy      gt=SPOOF cal=74.12dB std=2.88 -> spoofing (1.00)
+     set5_spoof_t380_c00.npy      gt=SPOOF cal=74.11dB std=2.87 -> spoofing (1.00)
+     set5_spoof_t380_c01.npy      gt=SPOOF cal=74.13dB std=2.90 -> spoofing (1.00)
+  [ds6] clean:  0/2 (  0.0%) | active-spoof:  2/8 ( 25.0%)
+     set1_clean_t020_c00.npy      gt=CLEAN cal=67.13dB std=1.59 -> spoofing (0.57)
+     set1_clean_t020_c01.npy      gt=CLEAN cal=67.11dB std=1.60 -> spoofing (0.59)
+     set2_spoof_t110_c00.npy      gt=SPOOF cal=69.27dB std=2.14 -> jamming  (0.95)
+     set2_spoof_t110_c01.npy      gt=SPOOF cal=69.22dB std=2.14 -> jamming  (0.91)
+     set3_spoof_t200_c00.npy      gt=SPOOF cal=69.10dB std=2.08 -> spoofing (0.62)
+     set3_spoof_t200_c01.npy      gt=SPOOF cal=69.11dB std=2.11 -> spoofing (0.71)
+     set4_spoof_t290_c00.npy      gt=SPOOF cal=69.01dB std=2.00 -> jamming  (0.83)
+     set4_spoof_t290_c01.npy      gt=SPOOF cal=68.99dB std=2.00 -> jamming  (0.83)
+     set5_spoof_t380_c00.npy      gt=SPOOF cal=68.94dB std=1.98 -> jamming  (0.98)
+     set5_spoof_t380_c01.npy      gt=SPOOF cal=68.93dB std=1.98 -> jamming  (0.98)

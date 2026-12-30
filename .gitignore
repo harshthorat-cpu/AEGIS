@@ -1,6 +1,7 @@
 # Large downloaded dataset & generated spectrograms
 Gnss-Monitoring/
 processed/
+processed_v4/
 .hf_cache/
 
 # Local environment & OS files

@@ -22,6 +22,42 @@ def read_iq(path, dtype):
     return d[:, 0] + 1j * d[:, 1]
 
 
+def resample_iq(x, src_fs, dst_fs=FS, block_sec=0.05):
+    """Band-limited FFT resampler for complex I/Q (e.g. TEXBAT 25 MSPS -> 2.6 MSPS).
+
+    Crops (downsample) or zero-pads (upsample) the centered spectrum in short blocks,
+    acting as an anti-aliasing brick-wall filter at +/- dst_fs/2 while preserving
+    in-band signal amplitude and PSD.
+    """
+    src_fs = int(round(src_fs))
+    dst_fs = int(round(dst_fs))
+    if src_fs == dst_fs:
+        return x
+    n_in = max(1, int(round(src_fs * block_sec)))
+    n_out = max(1, int(round(dst_fs * block_sec)))
+    n_blocks = len(x) // n_in
+    if n_blocks == 0:
+        n_in = len(x)
+        n_out = max(1, int(round(len(x) * dst_fs / src_fs)))
+        n_blocks = 1
+
+    scale = n_out / n_in
+    chunks = []
+    for b in range(n_blocks):
+        seg = x[b * n_in:(b + 1) * n_in]
+        X = np.fft.fftshift(np.fft.fft(seg))
+        if n_out < n_in:
+            start = (n_in - n_out) // 2
+            Y = X[start:start + n_out]
+        else:
+            Y = np.zeros(n_out, dtype=np.complex128)
+            start = (n_out - n_in) // 2
+            Y[start:start + n_in] = X
+        y = np.fft.ifft(np.fft.ifftshift(Y)) * scale
+        chunks.append(y.astype(np.complex64))
+    return np.concatenate(chunks)
+
+
 def spectrogram(chunk):
     step = NPERSEG - NOVERLAP
     wins = sliding_window_view(chunk, NPERSEG)[::step]
