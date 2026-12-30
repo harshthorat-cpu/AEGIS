@@ -5,37 +5,52 @@ Run from Aegis root:  python tools/finetune_model.py
 """
 import os
 import sys
+from concurrent.futures import ProcessPoolExecutor
 import numpy as np
 import torch
 import torch.nn as nn
 from torch.utils.data import DataLoader, TensorDataset
 
 sys.path.insert(0, os.path.dirname(__file__))
-from prepare_dataset import read_iq, spectrogram, downsample, CHUNK_N, OUT_SIZE
-from train_cnn import SmallCNN, LABELS, NAMES
+from prepare_dataset import DATASET_DIR, read_iq, spectrogram, downsample, CHUNK_N, OUT_SIZE
+from train_cnn import SmallCNN, LABELS, NAMES, compute_metrics
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 
+def _load_one(args):
+    label_name, dtype, path = args
+    d = np.fromfile(path, dtype=dtype).reshape(-1, 2).astype(np.float32)
+    x = d[:, 0] + 1j * d[:, 1]
+    del d
+    base = os.path.splitext(os.path.basename(path))[0]
+    n = len(x) // CHUNK_N
+    out = []
+    for k in range(n):
+        S = downsample(spectrogram(x[k * CHUNK_N:(k + 1) * CHUNK_N]), OUT_SIZE).astype(np.float32)
+        out.append((S, LABELS[label_name], base, k))
+    return label_name, os.path.basename(path), out
+
+
 def load_samples():
-    """Build spectrogram samples from all files in dataset/. Returns lists."""
-    specs = []   # (S, label, file_base)
+    """Build spectrogram samples from all files in DATASET_DIR (fallback: dataset/)."""
+    data_root = DATASET_DIR if os.path.isdir(DATASET_DIR) else os.path.join(ROOT, 'dataset')
+    tasks = []
     jobs = [('clean', np.int16), ('spoofing', np.float32), ('jamming', np.float32)]
     for label_name, dtype in jobs:
-        folder = os.path.join(ROOT, 'dataset', label_name)
+        folder = os.path.join(data_root, label_name)
         if not os.path.isdir(folder):
             continue
         for f in sorted(os.listdir(folder)):
-            if not f.endswith('.bin'):
-                continue
-            path = os.path.join(folder, f)
-            x = read_iq(path, dtype).astype(np.complex64)
-            base = os.path.splitext(f)[0]
-            n = len(x) // CHUNK_N
-            for k in range(n):
-                S = downsample(spectrogram(x[k * CHUNK_N:(k + 1) * CHUNK_N]), OUT_SIZE).astype(np.float32)
-                specs.append((S, LABELS[label_name], base, k))
-            print(f'Loaded {label_name}/{f} -> {n} chunks', flush=True)
+            if f.endswith('.bin'):
+                tasks.append((label_name, dtype, os.path.join(folder, f)))
+
+    specs = []
+    workers = min(4, os.cpu_count() or 1)
+    with ProcessPoolExecutor(max_workers=workers) as ex:
+        for label_name, fname, file_specs in ex.map(_load_one, tasks):
+            specs.extend(file_specs)
+            print(f'Loaded {label_name}/{fname} -> {len(file_specs)} chunks', flush=True)
     return specs
 
 
@@ -58,14 +73,14 @@ def evaluate(model, X, Y, device):
 
 
 def main():
+    specs = load_samples()
+
     device = 'mps' if torch.backends.mps.is_available() else ('cuda' if torch.cuda.is_available() else 'cpu')
     ckpt = torch.load(os.path.join(ROOT, 'models', 'cnn_gnss.pt'), map_location=device, weights_only=False)
     g_mean, g_std = ckpt['global_mean'], ckpt['global_std']
     model = SmallCNN().to(device)
     model.load_state_dict(ckpt['model_state_dict'])
     print(f'Device: {device} | loaded trained model', flush=True)
-
-    specs = load_samples()
     # chunk-level split: first 80% train, last 20% test (per file)
     train_X, train_Y, test_X, test_Y, test_bases = [], [], [], [], []
     per_file = {}
@@ -83,8 +98,12 @@ def main():
     Xte = np.stack(test_X); Yte = np.array(test_Y)
     print(f'Train: {len(Xtr)} | Test: {len(Xte)}', flush=True)
 
+    torch.manual_seed(42)
+    np.random.seed(42)
+
     acc_before, preds_before = evaluate(model, Xte, Yte, device)
-    print(f'\n BEFORE fine-tune — test accuracy: {acc_before*100:.1f}%')
+    _, f1_before, _, _ = compute_metrics(preds_before.tolist(), Yte.tolist())
+    print(f'\n BEFORE fine-tune — test accuracy: {acc_before*100:.1f}% | macro-F1: {f1_before:.3f}')
 
     # class weights
     counts = np.bincount(Ytr, minlength=3).astype(np.float32)
@@ -108,12 +127,11 @@ def main():
         print(f'Fine-tune epoch {epoch}/5  loss={total/len(Xtr):.4f}', flush=True)
 
     acc_after, preds_after = evaluate(model, Xte, Yte, device)
-    print(f'\n AFTER fine-tune — test accuracy: {acc_after*100:.1f}%')
-
-    cm = np.zeros((3, 3), dtype=int)
-    for t, p in zip(Yte, preds_after):
-        cm[t, p] += 1
+    _, f1_after, cm, per_class = compute_metrics(preds_after.tolist(), Yte.tolist())
+    print(f'\n AFTER fine-tune — test accuracy: {acc_after*100:.1f}% | macro-F1: {f1_after:.3f}')
     print('Confusion matrix [clean, spoofing, jamming]:\n', cm)
+    for name, prec, rec, f1, sup in per_class:
+        print(f'  {name:9s}  prec={prec:.3f}  rec={rec:.3f}  f1={f1:.3f}  support={sup}')
 
     print('\nPer-file test accuracy (before -> after):')
     bases = sorted(set(test_bases))
