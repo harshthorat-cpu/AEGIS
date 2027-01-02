@@ -19,6 +19,7 @@ import torch
 sys.path.insert(0, os.path.dirname(__file__))
 from prepare_dataset import FS, CHUNK_N, OUT_SIZE, resample_iq, spectrogram, downsample
 from train_cnn import SmallCNN, NAMES
+from train_v5_sim2real import SEGNSSNet, build_features_v5
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 TEXBAT_BASE = 'https://rnl-data.ae.utexas.edu/datastore/texbat'
@@ -97,24 +98,45 @@ def download_slice(url, start_sec, duration_sec, tmp_dir, workers=3):
 
 def load_model(ckpt_path, device):
     ckpt = torch.load(ckpt_path, map_location=device, weights_only=False)
-    model = SmallCNN().to(device)
+    arch = ckpt.get('arch', 'SmallCNN')
+    if arch == 'SEGNSSNet':
+        model = SEGNSSNet(in_channels=ckpt.get('in_channels', 3), num_classes=3).to(device)
+    else:
+        model = SmallCNN().to(device)
     model.load_state_dict(ckpt['model_state_dict'])
     model.eval()
-    return model, ckpt['global_mean'], ckpt['global_std']
+    return model, ckpt['global_mean'], ckpt['global_std'], arch
 
 
-def predict_specs(model, g_mean, g_std, specs, db_offset, device):
+def predict_specs(model, g_mean, g_std, arch, specs, db_offset, device, attack_thr=None):
     inputs = []
     for S in specs:
         S_cal = S + db_offset
-        ch_power = (S_cal - g_mean) / (g_std + 1e-6)
-        ch_shape = (S_cal - S_cal.mean()) / (S_cal.std() + 1e-6)
-        inputs.append(np.stack([ch_power, ch_shape], axis=0))
+        if arch == 'SEGNSSNet':
+            inputs.append(build_features_v5(S_cal, g_mean=g_mean, g_std=g_std))
+        else:
+            ch_power = (S_cal - g_mean) / (g_std + 1e-6)
+            ch_shape = (S_cal - S_cal.mean()) / (S_cal.std() + 1e-6)
+            inputs.append(np.stack([ch_power, ch_shape], axis=0))
     X = torch.from_numpy(np.stack(inputs).astype(np.float32)).to(device)
     with torch.no_grad():
-        probs = torch.softmax(model(X), dim=1)
-        confs, preds = probs.max(dim=1)
-    return preds.cpu().numpy().tolist(), confs.cpu().numpy().tolist()
+        probs = torch.softmax(model(X), dim=1).cpu().numpy()
+    preds, confs = [], []
+    for p_vec in probs:
+        p_atk = float(p_vec[1] + p_vec[2])
+        if attack_thr is None:
+            pr = int(np.argmax(p_vec))
+            cf = float(p_vec[pr])
+        else:
+            if p_atk >= attack_thr:
+                pr = 1 if p_vec[1] >= p_vec[2] else 2
+                cf = p_atk
+            else:
+                pr = 0
+                cf = float(p_vec[0])
+        preds.append(pr)
+        confs.append(cf)
+    return preds, confs
 
 
 def main():
@@ -123,7 +145,8 @@ def main():
     p.add_argument('--sec-per-set', type=float, default=1.5, help='Seconds to download per set (multiple of 0.5s, default 1.5s = 150 MB)')
     p.add_argument('--workers', type=int, default=3, help='Parallel chunk downloads per set (default 3)')
     p.add_argument('--save-specs-dir', default=None, help='Optional dir to save tiny (64 KB) .npy spectrograms for instant re-testing/training')
-    p.add_argument('--extra-model', default=None, help='Optional additional model checkpoint path (e.g. models/v3_sim2real/model.pt)')
+    p.add_argument('--extra-model', default=None, help='Optional additional model checkpoint path (e.g. models/v5_sim2real/model.pt)')
+    p.add_argument('--attack-thr', type=float, default=None, help='Optional attack probability threshold (e.g. 0.75)')
     args = p.parse_args()
 
     url = f'{TEXBAT_BASE}/{args.scenario}.bin'
@@ -137,9 +160,11 @@ def main():
 
     device = 'mps' if torch.backends.mps.is_available() else ('cuda' if torch.cuda.is_available() else 'cpu')
     models_to_test = [
-        ('cnn_gnss.pt', *load_model(os.path.join(ROOT, 'models', 'cnn_gnss.pt'), device)),
-        ('cnn_gnss_finetuned.pt', *load_model(os.path.join(ROOT, 'models', 'cnn_gnss_finetuned.pt'), device)),
+        ('v4_sim2real', *load_model(os.path.join(ROOT, 'models', 'v4_sim2real', 'model.pt'), device)),
     ]
+    v5_path = os.path.join(ROOT, 'models', 'v5_sim2real', 'model.pt')
+    if os.path.exists(v5_path):
+        models_to_test.append(('v5_sim2real', *load_model(v5_path, device)))
     if args.extra_model and os.path.exists(args.extra_model):
         models_to_test.append((os.path.relpath(args.extra_model, ROOT), *load_model(args.extra_model, device)))
 
@@ -186,14 +211,14 @@ def main():
             flush=True,
         )
         per_model_preds = {}
-        for mname, m, gm, gs in models_to_test:
-            preds, confs = predict_specs(m, gm, gs, specs, db_offset, device)
+        for mname, m, gm, gs, arch in models_to_test:
+            preds, confs = predict_specs(m, gm, gs, arch, specs, db_offset, device, attack_thr=args.attack_thr)
             per_model_preds[mname] = preds
             print(f'   {mname:28s}: {[NAMES[p] for p in preds]} (avg conf {np.mean(confs):.2f})', flush=True)
         all_results.append((idx, t0, phase, raw_mean, per_model_preds))
 
     print('\n=== Summary ===', flush=True)
-    for mname, _, _, _ in models_to_test:
+    for mname, _, _, _, _ in models_to_test:
         pre_preds = [p for _, _, ph, _, mp in all_results if ph == 'CLEAN' for p in mp[mname]]
         atk_preds = [p for _, _, ph, _, mp in all_results if ph == 'SPOOF' for p in mp[mname]]
         pre_acc = 100.0 * sum(p == 0 for p in pre_preds) / max(len(pre_preds), 1)

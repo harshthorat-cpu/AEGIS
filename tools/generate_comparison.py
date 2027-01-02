@@ -21,6 +21,7 @@ import torch
 
 sys.path.insert(0, os.path.dirname(__file__))
 from train_cnn import SmallCNN, NAMES
+from train_v5_sim2real import SEGNSSNet, build_features_v5
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUT_DIR = os.path.join(ROOT, 'results')
@@ -64,6 +65,13 @@ MODEL_REGISTRY = [
         'path': os.path.join(ROOT, 'models', 'v4_sim2real', 'model.pt'),
         'sim_acc': 95.2,
         'thr': 0.75,  # calibrated attack threshold
+    },
+    {
+        'id': 'v5',
+        'label': 'v5 SE-Sim2Real',
+        'path': os.path.join(ROOT, 'models', 'v5_sim2real', 'model.pt'),
+        'sim_acc': 95.2,
+        'thr': 0.75,
     },
 ]
 
@@ -110,7 +118,11 @@ def load_texbat_data():
 def eval_model_on_texbat(entry, texbat, device):
     ckpt = torch.load(entry['path'], map_location=device, weights_only=False)
     g_mean, g_std = ckpt['global_mean'], ckpt['global_std']
-    model = SmallCNN().to(device)
+    arch = ckpt.get('arch', 'SmallCNN')
+    if arch == 'SEGNSSNet':
+        model = SEGNSSNet(in_channels=ckpt.get('in_channels', 3), num_classes=3).to(device)
+    else:
+        model = SmallCNN().to(device)
     model.load_state_dict(ckpt['model_state_dict'])
     model.eval()
 
@@ -118,9 +130,12 @@ def eval_model_on_texbat(entry, texbat, device):
     per_scen = {}
     all_gt, all_exact, all_bin, all_p_atk = [], [], [], []
     for scen, items in texbat.items():
-        xs = [np.stack([(it['cal'] - g_mean) / (g_std + 1e-6),
-                        (it['cal'] - it['cal'].mean()) / (it['cal'].std() + 1e-6)], axis=0)
-              for it in items]
+        if arch == 'SEGNSSNet':
+            xs = [build_features_v5(it['cal'], g_mean=g_mean, g_std=g_std) for it in items]
+        else:
+            xs = [np.stack([(it['cal'] - g_mean) / (g_std + 1e-6),
+                            (it['cal'] - it['cal'].mean()) / (it['cal'].std() + 1e-6)], axis=0)
+                  for it in items]
         X = torch.from_numpy(np.stack(xs).astype(np.float32)).to(device)
         with torch.no_grad():
             probs = torch.softmax(model(X), dim=1).cpu().numpy()
